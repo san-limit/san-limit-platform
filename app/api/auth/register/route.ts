@@ -10,8 +10,9 @@ function formatNumber(n: number): string {
 }
 
 async function nextStudentNumber(): Promise<string> {
+  // Global sequence (owner included): the ADMIN created at /setup holds a
+  // number too, so counting students only could hand out his number again.
   const last = await prisma.user.findFirst({
-    where: { role: "STUDENT" },
     orderBy: { studentNumber: "desc" },
     select: { studentNumber: true },
   });
