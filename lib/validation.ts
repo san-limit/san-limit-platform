@@ -15,6 +15,15 @@ export const registerSchema = z.object({
   website: z.string().max(0).optional().or(z.literal("")),
 });
 
+// One-time owner setup (/setup): the owner creates his own ADMIN account
+// with his own password, in his own browser. Stronger minimum than student
+// registration — this password guards the whole registry.
+export const setupSchema = z.object({
+  name: z.string().trim().min(2, "Non an twò kout").max(120),
+  email: z.string().trim().toLowerCase().email("Imèl la pa valab"),
+  password: z.string().min(10, "Modpas la dwe gen omwen 10 karaktè").max(200),
+});
+
 export const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(200), // studentNumber OR email
   password: z.string().min(1).max(200),
