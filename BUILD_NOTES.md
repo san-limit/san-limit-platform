@@ -101,18 +101,78 @@ sample lessons.
 npm install
 npx prisma generate
 npx prisma migrate dev
-npm run db:seed   # ADMIN from ADMIN_EMAIL/ADMIN_PASSWORD in .env
+npm run db:seed   # LEGACY local-dev only: ADMIN from ADMIN_EMAIL/ADMIN_PASSWORD
+                  # in .env. Production does NOT seed an owner — the owner is
+                  # created at /setup (see "Production switch" below).
 npm run dev       # development
 npm run build && npm run start   # production build (verified)
 ```
 
 ## What remains
 
-- Production PostgreSQL (one-line provider switch) and a real host.
-- The owner's real ADMIN_PASSWORD (the `.env` value is a placeholder —
-  change it, then re-run `npm run db:seed`).
+- A real host for the production deployment (the PostgreSQL provider
+  switch itself is DONE — see "Production switch" below).
+- The production owner account — created by the owner himself at `/setup`
+  on first run, with his own password (see "Production switch" below). The
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD` seed path is legacy local-dev only.
 - Real lesson content and course design (owner-directed phase), real video
   hosting for lessons.
 - Configuring a real provider behind the tutor/translate adapters.
 - Email delivery (password recovery today is owner-assisted by design:
   the owner resets it in `/admin`).
+
+## Production switch (Dec 24, 2026)
+
+The platform now targets PostgreSQL for production. This supersedes the
+"SQLite locally instead of PostgreSQL" substitution above, which described
+the first scaffold only.
+
+- **Provider.** `prisma/schema.prisma` datasource provider is now
+  `postgresql` (the URL still comes from `env("DATABASE_URL")`).
+  `npx prisma generate` and `npm run build` both pass with the new
+  provider; all queries run at request time, so no live database is
+  needed to build.
+- **Offline init migration.** No PostgreSQL server exists on this machine,
+  so the production init migration was generated OFFLINE:
+  `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`
+  written to `prisma/migrations/20261224072000_init/migration.sql`
+  (native PostgreSQL enums for Role/Status, TIMESTAMP(3), unique indexes,
+  cascade foreign keys). The old SQLite migration folder
+  `prisma/migrations/20261224061745_init/` was DELETED, and
+  `prisma/migrations/migration_lock.toml` now says
+  `provider = "postgresql"`.
+- **Local dev after the switch.** Local development now ALSO expects a
+  PostgreSQL `DATABASE_URL`. The local `.env` still carries the old
+  `file:./dev.db` value, which no longer matches the provider — that
+  mismatch is expected and deliberate (the file was left untouched). The
+  SQLite `prisma/dev.db` is RETIRED: nothing reads or writes it anymore.
+- **Owner creation — the `/setup` first-run flow (no seed in production).**
+  Production does NOT use `ADMIN_EMAIL`/`ADMIN_PASSWORD` and does NOT run
+  the seed to create the owner. Instead:
+  - `app/setup/page.tsx` + `components/SetupForm.tsx` show a one-time
+    Creole form (owner name, email, password — minimum 10 characters,
+    zod-validated in `lib/validation.ts` as `setupSchema`).
+  - `POST /api/setup` (`app/api/setup/route.ts`) bcryptjs-hashes the
+    password, creates the ADMIN user (status VERIFIED, next sequential
+    student number), creates a session, sets the normal
+    `sanlimit_session` cookie, and the browser lands on `/admin`.
+  - **Self-locking:** the page and the POST both check for ANY existing
+    ADMIN first. If one exists, the page shows only a Creole "Lekòl la
+    deja konfigire" message and the POST returns 403. The endpoint also
+    sits in the strict auth rate-limit bucket (5/min/IP) in `proxy.ts`.
+  - No other page links to `/setup`. The point of the design: the owner
+    creates his own account with his own password in his own browser —
+    no password ever passes through anyone else.
+  - Student numbering is now a single global sequence (owner included):
+    `nextStudentNumber` in both `/api/setup` and `/api/auth/register`
+    counts all users, so the owner's number can never be handed to a
+    student by mistake. On a fresh production database the owner takes
+    SL-000001 and students continue from SL-000002. (The legacy seed's
+    SL-000000 owner number remains compatible — it sorts before the
+    sequence.)
+- **Deploying.** Set `DATABASE_URL` to the PostgreSQL connection string,
+  run `npx prisma migrate deploy` (applies
+  `20261224072000_init/migration.sql`), then `npm run build && npm run start`.
+  No seed env vars are needed or used for the owner anymore; the seed
+  script itself is legacy local-dev only (it also loads the 12 sample
+  lessons, which a production content phase will replace).

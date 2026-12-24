@@ -55,7 +55,10 @@ export function proxy(request: NextRequest) {
     if (BOT_MARKERS.some((marker) => ua.includes(marker))) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
-    const isAuth = pathname.startsWith("/api/auth/");
+    // The one-time owner setup route shares the strict auth bucket: it is a
+    // credential-creating endpoint and must not be brute-forced either.
+    const isAuth =
+      pathname.startsWith("/api/auth/") || pathname === "/api/setup";
     const limit = isAuth ? 5 : 100;
     if (rateLimited(`${isAuth ? "auth" : "api"}:${ip}`, limit, 60_000)) {
       return NextResponse.json(
